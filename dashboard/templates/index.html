@@ -1,0 +1,228 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>AzteXFire · Dashboard</title>
+
+    <!-- Bootstrap -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <!-- AzteXFire Global Theme -->
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/aztexfire.css') }}"
+    >
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Dashboard-specific styling -->
+    <style>
+        .metric-link {
+            display: block;
+            height: 100%;
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .metric-link:hover .metric {
+            transform: translateY(-4px);
+            border-color: #d6c8f3;
+            box-shadow: 0 18px 36px rgba(66,42,105,.12);
+        }
+
+        .metric {
+            transition: transform .2s ease, box-shadow .2s ease;
+        }
+
+        .dashboard-content {
+            min-width: 0;
+        }
+
+        .kicker {
+            color: #9a6a34;
+            font-size: .64rem;
+            font-weight: 900;
+            letter-spacing: .17em;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
+
+        #parseMeta {
+            line-height: 1.55;
+        }
+
+        /* Header: seamless logo background */
+
+        .aztexfire-topbar {
+            width: 100%;
+            min-height: 108px;
+            padding: 8px 15px;
+            background: #111a23 !important;
+            border: 0 !important;
+            border-bottom: 1px solid rgba(255,173,77,.25) !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+        }
+
+        .aztexfire-header-inner {
+            width: 100%;
+            min-height: 90px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .aztexfire-brand {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            min-width: 0;
+        }
+
+        .aztexfire-logo {
+            display: block;
+            width: min(520px, 42vw);
+            height: 84px;
+            object-fit: contain;
+            object-position: left center;
+        }
+
+        .aztexfire-suite,
+        .aztexfire-admin {
+            color: #ffad4d !important;
+        }
+
+        .aztexfire-suite {
+            font-size: .72rem;
+            font-weight: 900;
+            letter-spacing: .17em;
+            white-space: nowrap;
+        }
+
+        .aztexfire-user {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            margin-left: auto;
+        }
+
+        .aztexfire-admin {
+            font-size: .8rem;
+            font-weight: 750;
+        }
+
+        .aztexfire-logout {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 42px;
+            padding: 9px 19px;
+            color: #ffad4d !important;
+            background: transparent;
+            border: 1px solid #bd762e;
+            border-radius: 11px;
+            font-size: .82rem;
+            font-weight: 800;
+            text-decoration: none;
+            transition: all .2s ease;
+        }
+
+        .aztexfire-logout:hover {
+            color: #111a23 !important;
+            background: #ffad4d;
+            border-color: #ffad4d;
+            transform: translateY(-2px);
+        }
+
+        @media(max-width: 991px) {
+            .aztexfire-header-inner {
+                flex-wrap: wrap;
+                padding: 8px 0;
+            }
+
+            .aztexfire-logo {
+                width: min(420px, 65vw);
+                height: 65px;
+            }
+        }
+
+        @media(max-width: 575px) {
+            .aztexfire-brand {
+                gap: 10px;
+            }
+
+            .aztexfire-suite {
+                font-size: .55rem;
+                letter-spacing: .08em;
+            }
+
+            .aztexfire-user {
+                width: 100%;
+                justify-content: flex-end;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- AZTEXFIRE HEADER -->
+<header class="aztexfire-topbar">
+    <div class="aztexfire-header-inner">
+
+        <div class="aztexfire-brand">
+            <img
+                src="{{ url_for('static', filename='logo.png') }}"
+                alt="AzteXFire"
+                class="aztexfire-logo"
+            >
+
+            <span class="aztexfire-suite">
+                CYBERX INTELLIGENCE SUITE
+            </span>
+        </div>
+
+        <div class="aztexfire-user">
+            <span class="aztexfire-admin">
+                {{ session.get('username', 'admin') }}
+            </span>
+
+            <a
+                href="{{ url_for('logout') }}"
+                class="aztexfire-logout"
+            >
+                Logout
+            </a>
+        </div>
+
+    </div>
+</header>
+
+<div class="container-fluid p-4">
+<div class="dashboard-shell">
+<aside class="sidebar"><div class="side-heading">Workspace</div><nav class="sidebar-nav"><a class="side-link active" href="/">◈ Overview <span class="side-count">Home</span></a><a class="side-link" href="/website-intelligence">◎ Website Intelligence <span class="side-count">{{data.intel_total}}</span></a><a class="side-link" href="/email-investigation">✉ Email Investigation <span class="side-count">Analyse</span></a></nav>
+<div class="side-heading">Discovery breakdown</div><nav class="sidebar-nav"><a class="side-link" href="/domains">All domains <span class="side-count">{{data.matched}}</span></a><a class="side-link" href="/domains?status=active">Active domains <span class="side-count">{{data.active}}</span></a><a class="side-link" href="/domains?status=inactive">Inactive domains <span class="side-count">{{data.inactive}}</span></a><a class="side-link" href="/urls">Discovered URLs <span class="side-count">{{data.urls}}</span></a><a class="side-link" href="/subdomains">Subdomains <span class="side-count">{{data.subdomains}}</span></a><a class="side-link" href="/subdomains?status=resolved">Resolved subdomains <span class="side-count">{{data.subdomains_resolved}}</span></a><a class="side-link" href="/subdomains?status=unresolved">Unresolved subdomains <span class="side-count">{{data.subdomains_unresolved}}</span></a></nav>
+<div class="side-heading">Scan operations</div><nav class="sidebar-nav"><a class="side-link" href="#run-scan">Run new scan</a><a class="side-link" href="#recent-scans">Recent scan jobs</a></nav>
+</aside><div class="dashboard-content">{% with ms=get_flashed_messages(with_categories=true) %}{% for c,m in ms %}<div class="alert alert-{{c}} alert-dismissible">{{m}}<button class="btn-close" data-bs-dismiss="alert"></button></div>{% endfor %}{% endwith %}
+<div class="d-flex justify-content-between align-items-center mb-3"><div><div class="kicker">AZTEXFIRE / COMMAND</div><h4 class="mb-0">Intelligence overview</h4><small class="muted">Live summary of AzteXFire discovery activity and collected URLs.</small></div><a class="btn btn-outline-primary btn-sm" href="/exports/cumulative.zip">Download cumulative ZIP</a></div>
+<div class="row g-3 mb-4">{% for label,val,href in [('Scan jobs',data.jobs,'#recent-scans'),('Brand terms',data.brands,'#brand-profiles'),('Matched domains',data.matched,'/domains'),('Active websites',data.active,'/domains?status=active'),('Inactive domains',data.inactive,'/domains?status=inactive'),('Discovered URLs',data.urls,'/urls'),('Subdomains',data.subdomains,'/subdomains'),('Intel profiles',data.intel_total,'/website-intelligence')] %}<div class="col-6 col-md-3 col-xl-3 col-xxl-3"><a class="metric-link" href="{{href}}"><div class="metric p-3 h-100"><small>{{label}} <span class="float-end">↗</span></small><h2>{{'{:,}'.format(val)}}</h2></div></a></div>{% endfor %}</div>
+<div class="row g-3 mb-4"><div class="col-xl-7"><section class="panel h-100"><div class="d-flex justify-content-between"><div><div class="kicker">Discovery health</div><h5>Domain status distribution</h5></div><span class="badge text-bg-light align-self-start">All-time</span></div><div style="height:245px"><canvas id="domainChart"></canvas></div></section></div><div class="col-xl-5"><section class="panel h-100"><div class="kicker">Crawl coverage</div><h5>URL response categories</h5><div style="height:245px"><canvas id="urlChart"></canvas></div><div class="small muted mt-2">HTTP status is grouped into active, redirects, client/server errors and not available.</div></section></div></div>
+<div class="row g-3 mb-4" id="run-scan"><div class="col-xl-7"><section class="panel h-100"><h5>AzteXFire discovery</h5><p class="muted small">IOCs</p><form method="post" action="/run" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{csrf}}"><div class="row g-2"><div class="col-md-4"><label class="form-label">Input source</label><select class="form-select" name="source" id="source"><option value="default">input/IOCs.txt</option><option value="upload">Upload file</option><option value="path">Read server path</option></select></div><div class="col-md-8" id="uploadBox" style="display:none"><label class="form-label">IOC domains file (TXT / CSV / LOG)</label><input class="form-control" type="file" name="nrd_file" accept=".txt,.csv,.log"></div><div class="col-md-8" id="pathBox" style="display:none"><label class="form-label">Full file path</label><input class="form-control" name="input_path" placeholder="C:\data\dump.txt"></div></div><div class="form-check mt-3"><input class="form-check-input" type="checkbox" name="brand_search" id="brand_search" checked><label class="form-check-label" for="brand_search">Enable pattern matching</label></div><button class="btn btn-primary mt-3">▶ Run new scan</button></form><hr><div class="d-flex flex-wrap gap-2">{% for action,label,cls in [('pause','Pause','outline-warning'),('resume','Resume','outline-success'),('skip','Skip next domain','outline-secondary'),('stop','Stop','outline-danger')] %}<form method="post" action="/control/{{action}}"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn btn-{{cls}} btn-sm">{{label}}</button></form>{% endfor %}</div><div class="mt-3 small muted" id="jobState">Latest scan: {{data.jobs_recent[0].status if data.jobs_recent else 'No scans yet'}} · {{data.jobs_recent[0].progress_message if data.jobs_recent else ''}}</div><div class="mt-3"><div class="d-flex justify-content-between small mb-1"><strong>NRD parsing progress</strong><span id="parsePct">{{ ((100*data.jobs_recent[0].parse_bytes/data.jobs_recent[0].parse_total_bytes)|round(1)) if data.jobs_recent and data.jobs_recent[0].parse_total_bytes else 0 }}%</span></div><div class="progress" style="height:9px"><div id="parseBar" class="progress-bar bg-info" style="width:{{ ((100*data.jobs_recent[0].parse_bytes/data.jobs_recent[0].parse_total_bytes)|round(1)) if data.jobs_recent and data.jobs_recent[0].parse_total_bytes else 0 }}%"></div></div><div id="parseMeta" class="small muted mt-1">{{ data.jobs_recent[0].progress_message if data.jobs_recent else 'Waiting for an scan' }}</div></div></section></div>
+<div class="col-xl-5"><section class="panel h-100" id="brand-profiles"><h5>Domain intelligence profiles</h5><form method="post" action="/brands/add"><input type="hidden" name="csrf" value="{{csrf}}"><label class="form-label">Add patterns</label><textarea class="form-control" name="brands" rows="3" placeholder="Pattern one&#10;Pattern two"></textarea><button class="btn btn-outline-primary btn-sm mt-2">Add patterns</button></form><form method="post" action="/brands/import" enctype="multipart/form-data" class="mt-3"><input type="hidden" name="csrf" value="{{csrf}}"><label class="form-label">Import Patterns.txt</label><div class="input-group"><input class="form-control" type="file" name="brands_file" accept=".txt"><button class="btn btn-outline-secondary">Import</button></div></form><div class="mt-3 d-flex flex-wrap gap-2">{% for b in data.brands_list %}<span class="badge rounded-pill text-bg-light border">{{b.name}}</span>{% else %}<span class="muted small">No patterns added yet.</span>{% endfor %}</div></section></div></div>
+<div class="row g-3" id="recent-scans"><div class="col-xl-7"><section class="panel"><div class="d-flex justify-content-between"><h5>Recent scan jobs</h5><span class="muted small">Status checks every 15 seconds</span></div><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>ID</th><th>Started</th><th>Status</th><th>Progress</th><th>Active</th><th>Export</th></tr></thead><tbody>{% for j in data.jobs_recent %}<tr><td><a href="/scans/{{j.id}}">#{{j.id}}</a></td><td class="small">{{j.started_at[:19].replace('T',' ')}}</td><td><span class="badge text-bg-light">{{j.status}}</span></td><td style="min-width:140px"><div class="progress" style="height:7px"><div class="progress-bar" style="width:{{(100*j.progress_current/j.progress_total)|round|int if j.progress_total else 0}}%"></div></div><small class="muted">{{j.progress_current}} / {{j.progress_total}}</small></td><td>{{j.active_count or 0}}</td><td><a class="btn btn-sm btn-outline-secondary" href="/exports/scan/{{j.id}}.zip">ZIP</a></td></tr>{% else %}<tr><td colspan="6" class="muted">No scan jobs yet.</td></tr>{% endfor %}</tbody></table></div></section></div><div class="col-xl-5"><section class="panel"><div class="d-flex justify-content-between"><h5>Latest domains</h5><a href="/urls" class="small">Browse all URLs →</a></div><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Domain</th><th>Pattern</th><th>Status</th></tr></thead><tbody>{% for d in data.domains %}<tr><td>{{d.domain}}</td><td>{{d.brand or '—'}}</td><td>{{d.status}}</td></tr>{% else %}<tr><td colspan="3" class="muted">No records yet.</td></tr>{% endfor %}</tbody></table></div></section></div></div>
+<div class="row g-3 mt-1"><div class="col-12"><section class="panel"><div class="d-flex justify-content-between align-items-center"><div><h5 class="mb-0">Recently discovered subdomains</h5><small class="muted">Latest Certificate Transparency discovery results</small></div><a href="/subdomains" class="btn btn-sm btn-outline-primary">View all subdomains →</a></div><div class="table-responsive mt-3"><table class="table table-hover table-sm align-middle"><thead><tr><th>Subdomain</th><th>Root domain</th><th>Source</th><th>Resolution</th><th>Addresses</th><th>Discovered</th></tr></thead><tbody>{% for s in data.subs_recent %}<tr><td class="fw-semibold">{{s.subdomain}}</td><td>{{s.root_domain}}</td><td>{{s.source or '—'}}</td><td>{% if s.addresses %}<span class="badge text-bg-success">Resolved</span>{% else %}<span class="badge text-bg-secondary">Unresolved</span>{% endif %}</td><td class="small">{{s.addresses or '—'}}</td><td class="small">{{(s.discovered_at or '')[:19].replace('T',' ')}}</td></tr>{% else %}<tr><td colspan="6" class="muted text-center py-3">No subdomains discovered yet. Run a discovery scan to collect Certificate Transparency results.</td></tr>{% endfor %}</tbody></table></div></section></div></div>
+</div></div></div><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script><script>
+const source=document.getElementById('source');function sourceChange(){document.getElementById('uploadBox').style.display=source.value==='upload'?'block':'none';document.getElementById('pathBox').style.display=source.value==='path'?'block':'none'}source.addEventListener('change',sourceChange);sourceChange();
+const domainLabels={{ data.domain_status.keys()|list|tojson }},domainValues={{ data.domain_status.values()|list|tojson }};new Chart(document.getElementById('domainChart'),{type:'doughnut',data:{labels:domainLabels,datasets:[{data:domainValues,borderWidth:2}]},options:{maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}});
+const urlLabels={{ data.url_status.keys()|list|tojson }},urlValues={{ data.url_status.values()|list|tojson }};new Chart(document.getElementById('urlChart'),{type:'bar',data:{labels:urlLabels,datasets:[{label:'URLs',data:urlValues,borderRadius:7}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+async function refreshJobStatus(){try{const r=await fetch('/api/stats',{cache:'no-store'});if(!r.ok)return;const d=await r.json();if(d.jobs_recent.length){const j=d.jobs_recent[0];document.getElementById('jobState').textContent=`Latest scan #${j.id}: ${j.status} · ${j.progress_message||''}`;const pct=j.parse_total_bytes?Math.min(100,100*j.parse_bytes/j.parse_total_bytes):0;document.getElementById('parsePct').textContent=pct.toFixed(1)+'%';document.getElementById('parseBar').style.width=pct+'%';document.getElementById('parseMeta').textContent=`${j.progress_message||''} · ${(j.parse_lines||0).toLocaleString()} lines · ${(j.parse_bytes||0).toLocaleString()} / ${(j.parse_total_bytes||0).toLocaleString()} bytes`;}}catch(e){}}
+refreshJobStatus();setInterval(refreshJobStatus,15000);
+</script></body></html>

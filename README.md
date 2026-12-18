@@ -1,10 +1,10 @@
-# BrandWatch v2.7 · CyberX
+# AzteXFire v2.7 · CyberX
 
-BrandWatch v2.4 preserves the v1.0 NRD discovery pipeline and adds a migrated database, local authentication, scan controls, dynamic brand profiles, file upload/server-path input, cumulative/per-scan ZIP exports, and a bounded public Website Intelligence module.
+
 
 ## Included capabilities
-- NRD parsing and brand matching (exact, substring, heuristic typosquatting)
-- NRD parser telemetry on the dashboard: byte-based parsing percentage, lines read, unique domains found, and phase message; status refresh is reduced to every 15 seconds (no page reload)
+- Domain parsing and brand matching (exact, substring, heuristic typosquatting)
+- Domain parser telemetry on the dashboard: byte-based parsing percentage, lines read, unique domains found, and phase message; status refresh is reduced to every 15 seconds (no page reload)
 - Evidence Quality Analyzer for saved Website Intelligence profiles: page text indicators, form action/field metadata, external scripts, brand similarity candidates, screenshot/profile evidence completeness, and JSON export
 - Separate suspicion-indicator and evidence-completeness scores; report explicitly avoids automated phishing verdicts and records limitations
 - DNS/HTTP reachability checks, bounded same-domain crawl, passive Certificate Transparency subdomain discovery
@@ -39,8 +39,8 @@ python dashboard\app.py
 Open `http://127.0.0.1:5000`. On first run, create the administrator account. Password must be at least 12 characters.
 
 ## Inputs
-- Default NRD: `input\nrd_dump.txt`
-- Default brands: `input\brands.txt`
+- Default Domains: `input\dump.txt`
+- Default patterns: `input\patterns.txt`
 - Add/import brands from the dashboard at runtime.
 - Upload or server path inputs are available in the dashboard. Server paths refer to the machine running BrandWatch.
 

@@ -42,16 +42,16 @@ Open `http://127.0.0.1:5000`. On first run, create the administrator account. Pa
 - Default Domains: `input\dump.txt`
 - Default patterns: `input\patterns.txt`
 - Add/import brands from the dashboard at runtime.
-- Upload or server path inputs are available in the dashboard. Server paths refer to the machine running BrandWatch.
+- Upload or server path inputs are available in the dashboard. Server paths refer to the machine running AzteXFire.
 
 ## Website Intelligence
-Open the dedicated **Website Intelligence** section. Use **Search Website / Domain** for a single lookup: BrandWatch checks SQLite first and immediately opens the latest saved profile if present; otherwise it performs collection and opens the newly saved profile. URL paths and schemes are normalized to the hostname for lookup. The existing bulk investigation form remains available for up to 25 public domains per submission. Profiles are stored in SQLite and displayed in the separate investigation workspace. Open any profile for its detailed registration, DNS, IP, TLS, technology and HTTP observations. RDAP and DNS responses may be incomplete or rate-limited. Technology fingerprints are heuristic hints, not proof of a specific deployment.
+Open the dedicated **Website Intelligence** section. Use **Search Website / Domain** for a single lookup: AzteXFire checks SQLite first and immediately opens the latest saved profile if present; otherwise it performs collection and opens the newly saved profile. URL paths and schemes are normalized to the hostname for lookup. The existing bulk investigation form remains available for up to 25 public domains per submission. Profiles are stored in SQLite and displayed in the separate investigation workspace. Open any profile for its detailed registration, DNS, IP, TLS, technology and HTTP observations. RDAP and DNS responses may be incomplete or rate-limited. Technology fingerprints are heuristic hints, not proof of a specific deployment.
 
 ## Safety boundaries
 Use only for authorized defensive monitoring. The tool rejects non-global IP addresses and localhost/local hostnames, limits response size/time, bounds crawling and workers, and does not perform port scanning, exploitation, login attempts, or form submissions. Redirects are handled one hop at a time and targets are checked before requesting. **This is not a hardened internet-facing deployment**: keep the dashboard bound to localhost, do not expose it directly to the internet, and use an OS/network egress policy for stronger SSRF protection. Hosting/CDN/IP geolocation is intentionally not treated as proof of ownership or maliciousness.
 
 ## Existing database
-When launched against an existing v1.0 project database, the app creates additional tables and adds missing columns without dropping existing records. Back up `database\brandwatch.db` before upgrading.
+When launched against an existing v1.0 project database, the app creates additional tables and adds missing columns without dropping existing records. Back up `database\aztexfire.db` before upgrading.
 
 ## Notes / current limitations
 - The scan runner is a single in-process background thread. A process restart interrupts the current scan; use a persistent task queue for multi-user/production deployments.

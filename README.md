@@ -93,3 +93,17 @@ Open **Email Investigation** from the dashboard sidebar. Analysts can upload `.e
 Checks include receiver-reported SPF, DKIM and DMARC results (including ARC fields when present), From / Sender / Reply-To / Return-Path comparisons, Message-ID domain, Received chain, and live DNS TXT policy-presence checks for SPF and DMARC. If a DKIM-Signature contains a selector and signing domain, the module attempts a DNS selector lookup. DNS lookup failures are treated as unavailable evidence, not proof of maliciousness.
 
 **Critical interpretation note:** Authentication-Results and Received-SPF are trustworthy only when added by a trusted receiving mail server. A sender can insert forged copies into a message. Verify the `authserv-id` and the receiving gateway's trusted-header boundary before relying on the reported result. SPF/DKIM/DMARC PASS does not prove the sender's business identity or that the email content is safe. This module is a header triage aid, not a standalone phishing verdict.
+
+
+## Threat detection and verified-domain workflow
+
+The current build adds a heuristic threat-triage layer and an analyst-managed verified-domain registry:
+
+- **Targeted URL discovery:** checks the submitted homepage and same-host URLs matching authentication, registration, password-recovery, verification, payment, financial, support and file-delivery patterns. It does not recursively crawl every link. External redirects are not followed for targeted discovery.
+- **Verified domains:** add domains under **Verified Domains** with organization, source, verifier, expiry and notes. Exact-host matching is the default. Subdomain coverage must be explicitly enabled per entry. Expired and revoked entries do not match. A match bypasses routine scanning and is labelled `VERIFIED GENUINE`.
+- **Threat investigation:** manually submit a URL/domain under **Threat Investigation**. Findings are stored in the **Threat Findings** view and included in export bundles.
+- **Taxonomy:** the taxonomy catalogue includes phishing, malware, web shell, scam, smishing, punycode, QR-code, phishing dropsite, phishkit archive, brand infringement, credential drop, malware C2/distribution, skimmer, JavaScript resource, fake shop/bank/pharmacy, defacement, investment/crypto scam, support scam, package/survey/game scams, activation scam and customer-logo usage categories.
+
+### Important analyst caveats
+
+Detection is heuristic and evidence-led. A path keyword, page phrase or script signature is an indicator, not proof. Some taxonomy categories (for example QR-code payload analysis, phishkit archive attribution, brand/logo image matching, and authoritative malware-C2 confirmation) are catalogue categories but require dedicated data sources or additional specialised detectors before they can be considered fully automated. Verified status means an analyst-approved allow-list match; it does not prove that the site is uncompromised. Keep verification records current and use analyst override/secondary review where needed.

@@ -15,8 +15,11 @@ from modules.website_intel import scan_website
 from modules.website_screenshot import capture_website_screenshot
 from modules.evidence_analyzer import analyze_profile
 from modules.email_investigator import parse_email_headers
+from modules.verified_domains import normalize_host
+from modules.targeted_url_discovery import discover_targeted_urls
+from modules.threat_detection.url_analyzer import analyze_url, analyze_page, risk_score
 
-app=Flask(__name__); secret_file=Path(__file__).resolve().parents[1]/'database'/'session_secret.key'
+app=Flask(__name__, static_folder=str(Path(__file__).resolve().parent/'static'), static_url_path='/static'); secret_file=Path(__file__).resolve().parents[1]/'database'/'session_secret.key'
 if os.getenv('BW_SECRET_KEY'):app.secret_key=os.environ['BW_SECRET_KEY']
 else:
  secret_file.parent.mkdir(exist_ok=True)
@@ -151,6 +154,10 @@ def intel_scan():
  def worker(items):
   for d in items:
    try:
+    verified = verified_domain_for(d)
+    if verified:
+     log(None, d, 'info', f"VERIFIED GENUINE: {verified['organization']}; website intelligence skipped")
+     continue
     data=scan_website(d)
     with connect() as c:
      cur=c.execute('INSERT INTO website_profiles(domain,target_url,scanned_at,http_status,final_url,title,ip_addresses,rdap_json,dns_json,tls_json,technologies_json,headers_json,error) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -248,9 +255,17 @@ def normalize_intel_domain(value):
     scheme=parsed.scheme.lower()
     netloc=parsed.netloc.lower()
     path=parsed.path or '/'
-    # Normalize scheme-less entries to HTTPS; keep path, parameters and query distinct.
-    return urlunparse((scheme,netloc,path,parsed.params,parsed.query,''))
 
+    return urlunparse((scheme, netloc, path, '', parsed.query, ''))
+
+
+
+def verified_domain_for(value):
+    host = normalize_host(value)
+    with connect() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM verified_domains WHERE status='active'")]
+    from modules.verified_domains import verified_match
+    return verified_match(host, rows)
 
 def find_existing_intel(target_url):
     from urllib.parse import urlparse
@@ -271,6 +286,15 @@ def intel_search():
         target_url=normalize_intel_domain(raw)
     except ValueError as exc:
         flash(str(exc),'warning')
+        return redirect(url_for('website_intelligence'))
+
+    # Verified registry is checked before any active collection.
+    try:
+        verified = verified_domain_for(target_url)
+    except ValueError:
+        verified = None
+    if verified:
+        flash(f"VERIFIED GENUINE: {verified['domain']} is registered to {verified['organization']}. Routine collection skipped.", 'success')
         return redirect(url_for('website_intelligence'))
 
     # Serialize lookup + collection so simultaneous searches cannot create duplicate URL profiles.
@@ -409,6 +433,93 @@ def email_investigation_detail(investigation_id):
     result = json.loads(row['result_json'])
     return render_template('email_investigation_detail.html', result=result, investigation_id=investigation_id)
 
+
+@app.route('/verified-domains', methods=['GET', 'POST'])
+@login_required
+def verified_domains_page():
+    if request.method == 'POST':
+        action = request.form.get('action', 'add')
+        if action == 'add':
+            try:
+                domain = normalize_host(request.form.get('domain', ''))
+                organization = request.form.get('organization', '').strip()
+                if not organization:
+                    raise ValueError('Organization name is required.')
+                now = datetime.now(timezone.utc).isoformat()
+                expires = request.form.get('expires_at', '').strip() or None
+                with connect() as c:
+                    c.execute("""INSERT INTO verified_domains(domain,organization,verification_source,verified_by,verified_at,expires_at,status,include_subdomains,notes,created_at)
+                        VALUES(?,?,?,?,?,?, 'active',?,?,?)
+                        ON CONFLICT(domain) DO UPDATE SET organization=excluded.organization,verification_source=excluded.verification_source,
+                        verified_by=excluded.verified_by,verified_at=excluded.verified_at,expires_at=excluded.expires_at,status='active',
+                        include_subdomains=excluded.include_subdomains,notes=excluded.notes""",
+                        (domain, organization, request.form.get('verification_source','').strip(), user()['username'], now, expires,
+                         int(request.form.get('include_subdomains') == 'on'), request.form.get('notes','').strip(), now))
+                flash(f'{domain} added to verified-domain registry.', 'success')
+            except ValueError as exc:
+                flash(str(exc), 'warning')
+        elif action == 'revoke':
+            with connect() as c: c.execute("UPDATE verified_domains SET status='revoked' WHERE id=?", (request.form.get('id', type=int),))
+            flash('Verification revoked.', 'success')
+        return redirect(url_for('verified_domains_page'))
+    with connect() as c: rows=[dict(r) for r in c.execute('SELECT * FROM verified_domains ORDER BY id DESC')]
+    return render_template('verified_domains.html', rows=rows)
+
+@app.route('/threat-findings')
+@login_required
+def threat_findings_page():
+    category=request.args.get('category','').strip(); severity=request.args.get('severity','').strip()
+    where=[]; args=[]
+    if category: where.append('category=?'); args.append(category)
+    if severity: where.append('severity=?'); args.append(severity)
+    clause=(' WHERE '+' AND '.join(where)) if where else ''
+    with connect() as c:
+        rows=[dict(r) for r in c.execute('SELECT * FROM threat_findings'+clause+' ORDER BY id DESC LIMIT 500',args)]
+        categories=[r['category'] for r in c.execute('SELECT DISTINCT category FROM threat_findings ORDER BY category')]
+    return render_template('threat_findings.html', rows=rows, categories=categories, category=category, severity=severity)
+
+@app.route('/threat-investigation', methods=['GET','POST'])
+@login_required
+def threat_investigation():
+    result=None
+    if request.method=='POST':
+        raw=request.form.get('url','').strip()
+        try:
+            target=normalize_intel_domain(raw)
+            verified = verified_domain_for(target)
+            if verified:
+                result={'domain':verified['domain'],'verified':verified,'items':[]}
+                return render_template('threat_investigation.html', result=result)
+            targets=discover_targeted_urls(target)
+            analysed=[]
+            for item in targets:
+                url=item['url']; findings=analyze_url(url); status=None; title=''
+                try:
+                    from modules.domain_checker import request_checked
+                    response=request_checked(url,allow_redirects=False); status=response.status_code
+                    if 'html' in response.headers.get('Content-Type','').lower():
+                        page=analyze_page(url,response.text,response.headers); findings.extend(page['findings'])
+                        from bs4 import BeautifulSoup
+                        soup=BeautifulSoup(response.text,'html.parser'); title=soup.title.get_text(' ',strip=True)[:300] if soup.title else ''
+                    response.close()
+                except Exception as exc:
+                    findings.append(('inspection_error','info',str(exc)[:300]))
+                score=risk_score(findings)
+                analysed.append({'url':url,'family':item['family'],'status':status,'title':title,'findings':findings,'risk_score':score})
+            result={'domain':normalize_host(target),'items':analysed}
+            now=datetime.now(timezone.utc).isoformat()
+            with connect() as c:
+                for item in analysed:
+                    for cat,sev,evidence in item['findings']:
+                        c.execute('INSERT OR IGNORE INTO threat_findings(job_id,domain,url,category,severity,evidence,risk_score,discovered_at) VALUES(NULL,?,?,?,?,?,?,?)',
+                                  (result['domain'],item['url'],cat,sev,evidence,item['risk_score'],now))
+        except Exception as exc:
+            # Keep failures visible; previously the template did not render flashed messages.
+            result = None
+            app.logger.exception("Threat investigation failed")
+            flash(f'Investigation failed: {type(exc).__name__}: {str(exc)[:400]}', 'danger')
+    return render_template('threat_investigation.html', result=result)
+
 @app.route('/api/stats')
 @login_required
 def api_stats():return jsonify(stats())
@@ -439,10 +550,5 @@ def scan_detail(jid):
  if not r:abort(404)
  return render_template('scan.html',job=dict(r))
 if __name__=='__main__':app.run(host='127.0.0.1',port=5000,debug=False,threaded=True)
-app = Flask(
-    __name__,
-    static_folder=str(PROJECT_ROOT / "static"),
-    static_url_path="/static"
-)
 
 print("\n========== Powered by CyberX ==========")

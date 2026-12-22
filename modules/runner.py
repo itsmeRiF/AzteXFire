@@ -6,7 +6,9 @@ from modules.db import connect, log, update_job
 from modules.nrd_parser import parse_nrd, parse_brands
 from modules.brand_matcher import match_domains
 from modules.domain_checker import check_domain
-from modules.web_crawler import crawl_domain
+from modules.targeted_url_discovery import discover_targeted_urls
+from modules.threat_detection.url_analyzer import analyze_url, analyze_page, risk_score
+from modules.verified_domains import verified_match
 from modules.subdomain_enum import discover_subdomains
 from modules.exports import export_all
 from config import INPUT_DIR, MAX_WORKERS
@@ -49,7 +51,8 @@ def run_job(nrd_path=None, brand_list=None, brand_search=True):
   with connect() as c:
    for b in brands:c.execute('INSERT OR IGNORE INTO brands(name,added_at) VALUES(?,?)',(b,datetime.now(timezone.utc).isoformat()))
   log(jid,None,'info',f'Parsed {len(domains)} domains; {len(brands)} brands; {len(matches)} candidate matches')
-  active=inactive=urls_count=sub_count=skipped=done=0
+  active=inactive=urls_count=sub_count=skipped=done=verified_count=0
+  with connect() as c: verified_rows=[dict(r) for r in c.execute('SELECT * FROM verified_domains')] 
   # sequential processing gives pause/skip/stop deterministic per-domain checkpoints.
   for domain,brand,kind in matches:
    if not control.checkpoint(): break
@@ -60,6 +63,17 @@ def run_job(nrd_path=None, brand_list=None, brand_search=True):
     c.execute("INSERT OR IGNORE INTO domains(domain,brand,match_type,status,job_id) VALUES(?,?,?,'pending',?)",(domain,brand,kind,jid))
     row=c.execute('SELECT id FROM domains WHERE domain=?',(domain,)).fetchone(); did=row['id']
     c.execute('INSERT OR IGNORE INTO job_domains(job_id,domain_id) VALUES(?,?)',(jid,did))
+   match=verified_match(domain, verified_rows)
+   if match:
+    with connect() as c:
+     c.execute("INSERT OR IGNORE INTO domains(domain,brand,match_type,status,checked_at,job_id) VALUES(?,?,?,'verified_genuine',?,?)",(domain,brand,'verified_registry',datetime.now(timezone.utc).isoformat(),jid))
+     row=c.execute('SELECT id FROM domains WHERE domain=?',(domain,)).fetchone()
+     c.execute("UPDATE domains SET brand=?,match_type='verified_registry',status='verified_genuine',checked_at=?,error=NULL,job_id=? WHERE id=?",(brand,datetime.now(timezone.utc).isoformat(),jid,row['id']))
+     c.execute('INSERT OR IGNORE INTO job_domains(job_id,domain_id) VALUES(?,?)',(jid,row['id']))
+    verified_count+=1; done+=1
+    log(jid,domain,'info',f"Skipped ordinary scanning: verified domain ({match['organization']})")
+    update_job(jid,progress_current=done,progress_message=f'Verified genuine · {domain}')
+    continue
    update_job(jid,progress_message=f'Checking {domain}')
    result=check_domain(domain)
    with connect() as c:c.execute('UPDATE domains SET brand=?,match_type=?,status=?,http_status=?,final_url=?,title=?,checked_at=?,error=?,job_id=? WHERE id=?',
@@ -67,14 +81,28 @@ def run_job(nrd_path=None, brand_list=None, brand_search=True):
    log(jid,domain,'info',f"Domain check: {result['status']} ({result['http_status']})")
    if result['status']=='active':
     active+=1
-    try: pages=crawl_domain(domain,jid)
-    except Exception as e: pages=[]; log(jid,domain,'warning',f'Crawler: {e}')
-    with connect() as c:
-     for p in pages:
-      c.execute('INSERT OR IGNORE INTO urls(domain,url,depth,status_code,title,discovered_at,job_id) VALUES(?,?,?,?,?,?,?)',
-       (domain,p['url'],p['depth'],p['status_code'],p['title'],datetime.now(timezone.utc).isoformat(),jid))
-      uid=c.execute('SELECT id FROM urls WHERE domain=? AND url=?',(domain,p['url'])).fetchone()['id']; c.execute('INSERT OR IGNORE INTO job_urls VALUES(?,?)',(jid,uid))
-    urls_count+=len(pages)
+    try: targets=discover_targeted_urls(result.get('final_url') or f'https://{domain}/')
+    except Exception as e: targets=[]; log(jid,domain,'warning',f'Targeted URL discovery: {e}')
+    for target in targets:
+     if not control.checkpoint(): break
+     url=target['url']; findings=analyze_url(url); page_title=''
+     try:
+      from modules.domain_checker import request_checked
+      response=request_checked(url,allow_redirects=False)
+      if 'html' in response.headers.get('Content-Type','').lower():
+       page=analyze_page(url,response.text,response.headers); findings.extend(page['findings'])
+       from bs4 import BeautifulSoup
+       soup=BeautifulSoup(response.text,'html.parser'); page_title=soup.title.get_text(' ',strip=True)[:500] if soup.title else ''
+      status_code=response.status_code; response.close()
+     except Exception as e:
+      status_code=None; log(jid,domain,'warning',f'URL inspection failed for {url}: {e}')
+     with connect() as c:
+      c.execute('INSERT OR IGNORE INTO urls(domain,url,depth,status_code,title,discovered_at,job_id) VALUES(?,?,?,?,?,?,?)',(domain,url,0,status_code,page_title,datetime.now(timezone.utc).isoformat(),jid))
+      uid=c.execute('SELECT id FROM urls WHERE domain=? AND url=?',(domain,url)).fetchone()['id']; c.execute('INSERT OR IGNORE INTO job_urls VALUES(?,?)',(jid,uid))
+      score=risk_score(findings)
+      for category,severity,evidence in findings:
+       c.execute('INSERT OR IGNORE INTO threat_findings(job_id,domain,url,category,severity,evidence,risk_score,discovered_at) VALUES(?,?,?,?,?,?,?,?)',(jid,domain,url,category,severity,evidence,score,datetime.now(timezone.utc).isoformat()))
+     urls_count+=1
     try: subs=discover_subdomains(domain)
     except Exception as e: subs=[]; log(jid,domain,'warning',f'CT lookup: {e}')
     with connect() as c:
@@ -89,7 +117,7 @@ def run_job(nrd_path=None, brand_list=None, brand_search=True):
   final_status='stopped' if stopped else 'completed'
   update_job(jid,status=final_status,phase=final_status,finished_at=datetime.now(timezone.utc).isoformat(),progress_current=done,
    active_count=active,inactive_count=inactive,url_count=urls_count,subdomain_count=sub_count,skipped_existing_count=skipped,
-   progress_message='Scan stopped by analyst' if stopped else 'Scan completed')
+   progress_message='Scan stopped by analyst' if stopped else f'Scan completed · {verified_count} verified domain(s) excluded')
   export_all(jid); log(jid,None,'info',f'Scan {final_status}; {done} domains processed')
  except Exception as exc:
   update_job(jid,status='failed',phase='failed',finished_at=datetime.now(timezone.utc).isoformat(),error=str(exc),progress_message=str(exc))

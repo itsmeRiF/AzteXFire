@@ -42,6 +42,19 @@ CREATE TABLE IF NOT EXISTS email_investigations (
  spf TEXT, dkim TEXT, dmarc TEXT, result_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_email_investigations_date ON email_investigations(analyzed_at);
+CREATE TABLE IF NOT EXISTS verified_domains (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, domain TEXT NOT NULL UNIQUE, organization TEXT NOT NULL,
+ verification_source TEXT, verified_by TEXT, verified_at TEXT NOT NULL, expires_at TEXT,
+ status TEXT NOT NULL DEFAULT 'active', include_subdomains INTEGER NOT NULL DEFAULT 0,
+ notes TEXT DEFAULT '', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_verified_domains_domain ON verified_domains(domain);
+CREATE TABLE IF NOT EXISTS threat_findings (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, domain TEXT NOT NULL, url TEXT NOT NULL,
+ category TEXT NOT NULL, severity TEXT NOT NULL, evidence TEXT NOT NULL, risk_score INTEGER DEFAULT 0,
+ status TEXT NOT NULL DEFAULT 'needs_review', discovered_at TEXT NOT NULL,
+ UNIQUE(job_id,url,category));
+CREATE INDEX IF NOT EXISTS idx_threat_findings_category ON threat_findings(category);
+CREATE INDEX IF NOT EXISTS idx_threat_findings_domain ON threat_findings(domain);
 """
 @contextmanager
 def connect():

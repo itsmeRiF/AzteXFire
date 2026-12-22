@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+database/*.db
+database/*.key
+input/uploads/
+output/scans/
+output/*.csv
+output/*.json
+output/*.txt
